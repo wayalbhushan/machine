@@ -1,0 +1,49 @@
+name: KorelexOne AI check
+
+# From KorelexOne. It sends KorelexOne the risks and the AI it found, with names, versions and file places.
+# Never your code, comments, keys or passwords.
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  scan:
+    # Reads your code and finds the AI in it. It cannot get a GitHub identity token.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read          # read the code
+      actions: read           # needed to show findings on pull requests in private repositories
+      security-events: write  # show findings on the lines of a pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: korelex/aibom@b1e588f9575081bf5ab61e1e872241758b2ace11
+        with:
+          fail-on: ""  # empty: report only. high: fail the check on a high risk
+          output: ${{ runner.temp }}/aibom-out
+
+  report:
+    # Sends the results to KorelexOne. Runs none of your code, and never fails your check.
+    needs: scan
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write  # ask GitHub for a signed note saying which repository this is
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true  # no results when the scan could not run; the next step explains it
+        with:
+          name: aibom
+          path: aibom-out
+      - uses: korelex/aibom/report@6e95ed3e1c3c51f49f26b6e04175f6b4f596ca6f
+        continue-on-error: true  # KorelexOne being down or refusing never turns your check red
+        with:
+          audience: "https://one.korelex.ai/ci/17b3e409-455b-442b-8eca-ea7965839181"
+          project: "113830e5-c958-44e2-be4a-a104c82bba93"
+          results: aibom-out
